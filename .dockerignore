@@ -5,6 +5,10 @@
 !server.py
 !app.py
 !start.py
+!style.py
+!static/JetBrainsMono-latin.woff2
+!static/SpaceGrotesk-latin.woff2
+!static/LICENSES.txt
 
 # Exclusions explicites (deja couvertes par « * », gardees par securite).
 .env
@@ -13,6 +17,7 @@
 .git
 .claude
 CLAUDE.md
+design_ref
 tests
 __pycache__
 **/__pycache__

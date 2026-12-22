@@ -11,5 +11,8 @@ __pycache__/
 .claude/
 CLAUDE.md
 
+# Maquette de reference (lecture seule, non livree)
+design_ref/
+
 # Fichiers generes par Gradio
 .gradio/

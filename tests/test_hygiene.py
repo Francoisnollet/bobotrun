@@ -15,7 +15,10 @@ import unittest
 from pathlib import Path
 
 RACINE = Path(__file__).resolve().parent.parent
-DOSSIERS_EXCLUS = {".venv", ".claude", "__pycache__", ".gradio", ".git"}
+# design_ref : maquette externe en lecture seule (non livree, ignoree par git et docker).
+DOSSIERS_EXCLUS = {".venv", ".claude", "__pycache__", ".gradio", ".git", "design_ref"}
+# Fichiers binaires (polices) : jamais lus comme du texte.
+EXTENSIONS_BINAIRES = {".woff2"}
 # CLAUDE.md appartient a l'utilisateur (fins de ligne CRLF) : on n'y touche pas.
 FICHIERS_EXCLUS = {"CLAUDE.md"}
 
@@ -53,6 +56,12 @@ def fichiers_du_projet():
             yield chemin
 
 
+def fichiers_texte_du_projet():
+    for chemin in fichiers_du_projet():
+        if chemin.suffix.lower() not in EXTENSIONS_BINAIRES:
+            yield chemin
+
+
 class TestHygiene(unittest.TestCase):
     def test_fichiers_python_trouves(self):
         noms = {p.name for p in fichiers_du_projet() if p.suffix == ".py"}
@@ -81,7 +90,7 @@ class TestHygiene(unittest.TestCase):
 
     def test_nom_du_fichier_des_secrets_seulement_dans_les_ignore(self):
         autorises = {".gitignore", ".dockerignore"}
-        for chemin in fichiers_du_projet():
+        for chemin in fichiers_texte_du_projet():
             if chemin.suffix == ".py" or chemin.name in autorises:
                 continue
             texte = chemin.read_text(encoding="utf-8")
@@ -91,7 +100,7 @@ class TestHygiene(unittest.TestCase):
                 self.assertFalse(("dot" + "env") in texte, f"{nom} : paquet interdit")
 
     def test_aucune_fin_de_ligne_crlf(self):
-        for chemin in fichiers_du_projet():
+        for chemin in fichiers_texte_du_projet():
             nom = str(chemin.relative_to(RACINE))
             with self.subTest(fichier=nom):
                 self.assertFalse(b"\r\n" in chemin.read_bytes(), f"{nom} : fins de ligne CRLF")

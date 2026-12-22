@@ -9,7 +9,18 @@ import unittest
 from pathlib import Path
 
 RACINE = Path(__file__).resolve().parent.parent
-FICHIERS_IMAGE = {"requirements.txt", "agent.py", "server.py", "app.py", "start.py"}
+# Bloc 5 : ajout de style.py et des trois fichiers de static/ (avant : 5 fichiers).
+FICHIERS_IMAGE = {
+    "requirements.txt",
+    "agent.py",
+    "server.py",
+    "app.py",
+    "start.py",
+    "style.py",
+    "static/JetBrainsMono-latin.woff2",
+    "static/SpaceGrotesk-latin.woff2",
+    "static/LICENSES.txt",
+}
 SECRETS = "." + "env"
 
 
@@ -84,6 +95,13 @@ class TestDockerfile(unittest.TestCase):
             copies.update(m for m in args.split()[:-1] if not m.startswith("--"))
         self.assertEqual(copies, FICHIERS_IMAGE)
 
+    def test_copie_un_fichier_par_ligne_au_meme_chemin(self):
+        for args in self.arguments("COPY"):
+            morceaux = [m for m in args.split() if not m.startswith("--")]
+            with self.subTest(copy=args):
+                self.assertEqual(len(morceaux), 2)
+                self.assertEqual(morceaux[1], "/app/" + morceaux[0])
+
     def test_aucune_cle_dans_l_image(self):
         texte = lire("Dockerfile")
         for interdit in ("GROQ_API_KEY", "TAVILY_API_KEY", "gsk" + "_", "tvly" + "-", SECRETS):
@@ -124,7 +142,7 @@ class TestEcouteParDefaut(unittest.TestCase):
         self.assertIn('os.environ.get("BOBOTRUN_API_URL", "http://127.0.0.1:8000")', lire("app.py"))
 
     def test_0000_jamais_dans_le_code(self):
-        for nom in ("agent.py", "server.py", "app.py", "start.py"):
+        for nom in ("agent.py", "server.py", "app.py", "start.py", "style.py"):
             with self.subTest(fichier=nom):
                 self.assertNotIn("0.0.0.0", lire(nom))
 
@@ -139,7 +157,7 @@ class TestDockerignore(unittest.TestCase):
         self.assertEqual(exceptions, FICHIERS_IMAGE)
 
     def test_exclusions_explicites(self):
-        for motif in (SECRETS, SECRETS + ".*", ".venv", ".git", ".claude", "CLAUDE.md", "tests", "__pycache__"):
+        for motif in (SECRETS, SECRETS + ".*", ".venv", ".git", ".claude", "CLAUDE.md", "design_ref", "tests", "__pycache__"):
             with self.subTest(motif=motif):
                 self.assertIn(motif, self.lignes)
 
@@ -147,7 +165,7 @@ class TestDockerignore(unittest.TestCase):
 class TestGitignore(unittest.TestCase):
     def test_motifs(self):
         lignes = lignes_utiles(".gitignore")
-        for motif in (".venv/", "__pycache__/", "*.pyc", SECRETS, SECRETS + ".*", ".claude/", "CLAUDE.md"):
+        for motif in (".venv/", "__pycache__/", "*.pyc", SECRETS, SECRETS + ".*", ".claude/", "CLAUDE.md", "design_ref/"):
             with self.subTest(motif=motif):
                 self.assertIn(motif, lignes)
 

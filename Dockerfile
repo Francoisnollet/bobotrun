@@ -22,6 +22,10 @@ COPY agent.py /app/agent.py
 COPY server.py /app/server.py
 COPY app.py /app/app.py
 COPY start.py /app/start.py
+COPY style.py /app/style.py
+COPY static/JetBrainsMono-latin.woff2 /app/static/JetBrainsMono-latin.woff2
+COPY static/SpaceGrotesk-latin.woff2 /app/static/SpaceGrotesk-latin.woff2
+COPY static/LICENSES.txt /app/static/LICENSES.txt
 
 USER bobotrun
 

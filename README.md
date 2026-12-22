@@ -30,9 +30,20 @@ Le lanceur `start.py` démarre `server.py` puis `app.py`. Si l'un des deux s'arr
 | `server.py` | `creer_app()` : FastAPI + LangServe `add_routes`, seule la route `/invoke` est ouverte |
 | `app.py` | Interface Gradio, fonction `interroger()` qui appelle `/invoke` |
 | `start.py` | Lanceur des deux programmes |
+| `style.py` | Habillage de l'interface : CSS (polices intégrées), thème Gradio et blocs HTML statiques |
+| `static/` | Polices JetBrains Mono et Space Grotesk (sous-ensembles latins, `.woff2`) et leurs licences (`LICENSES.txt`) |
 | `requirements.txt` | Versions exactes des paquets |
 | `Dockerfile`, `.dockerignore` | Construction de l'image |
 | `tests/` | Tests unitaires, sans réseau et sans clé |
+
+## Interface
+
+- **Style** inspiré de la charte allrun : en-tête et pied bleu nuit, fond quadrillé, cartes à bordure épaisse et ombre décalée, bouton « Envoyer » couleur sable.
+- **Polices** JetBrains Mono et Space Grotesk, sous licence SIL Open Font License : leurs fichiers et leurs licences sont dans `static/`, et les polices sont intégrées directement dans le CSS.
+- **Aucune ressource externe déclarée** : les tests vérifient que le CSS, le thème et la configuration Gradio ne référencent aucune police ni aucun script externe (pas de `googleapis`, `gstatic` ni `cdn`), et que le thème n'utilise pas les polices par défaut de Gradio. Le chargement réel dans un navigateur n'est pas vérifié par les tests.
+- **Réponse en texte brut** dans une zone de texte non modifiable : seuls l'en-tête, le titre, les bandeaux des cartes et le pied sont du HTML, et ce sont des textes fixes écrits dans `style.py`.
+- **Mode sombre du système ignoré** : l'interface garde ses couleurs claires.
+- **Exemples cliquables** : ils remplissent seulement le champ Question, sans envoyer la question.
 
 ## Écarts avec l'énoncé
 
