@@ -1,0 +1,18 @@
+# Liste blanche : tout est exclu, sauf les fichiers necessaires a l'image.
+*
+!requirements.txt
+!agent.py
+!server.py
+!app.py
+!start.py
+
+# Exclusions explicites (deja couvertes par « * », gardees par securite).
+.env
+.env.*
+.venv
+.git
+.claude
+CLAUDE.md
+tests
+__pycache__
+**/__pycache__

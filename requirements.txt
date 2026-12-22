@@ -1,0 +1,17 @@
+# Versions verifiees le 2026-12-22 (pip freeze, Python 3.11.3, pip check OK)
+# Paquets directs
+langchain==1.7.1
+langchain-core==1.9.6
+langchain-groq==1.2.1
+langchain-tavily==0.2.18
+langserve[server]==0.3.3
+fastapi==0.168.4
+uvicorn==0.58.0
+gradio==6.34.0
+requests==2.34.2
+
+# Dependances epinglees : couple fragile (langserve exige sse-starlette<2)
+sse-starlette==1.8.2
+starlette==1.11.2
+pydantic==2.14.4
+langgraph==1.3.5

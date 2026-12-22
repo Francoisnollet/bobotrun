@@ -1,0 +1,15 @@
+# Environnement Python
+.venv/
+__pycache__/
+*.pyc
+
+# Fichier des secrets (cles API) : jamais suivi
+.env
+.env.*
+
+# Reglages locaux de Claude Code (propres a cet ordinateur)
+.claude/
+CLAUDE.md
+
+# Fichiers generes par Gradio
+.gradio/
