@@ -21,7 +21,7 @@ LONGUEUR_MAX_QUESTION = 1000
 EXEMPLES = [
     ["Combien font (17 * 23)^2 ?"],
     ["Quelle est la population de Lyon ? Multiplie-la par 3."],
-    ["Combien font 2^101 ?"],
+    ["Combien font 2^100 ?"],
 ]
 
 

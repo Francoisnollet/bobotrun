@@ -156,7 +156,7 @@ Ce qui est testé : la calculatrice (résultats et refus), `repondre()` (questio
 - Combien font (17 * 23)^2 ?
 - Quelle est la population de Lyon d'après une source récente ? Combien cela fait-il multiplié par 3 ?
 - Qui a remporté le dernier Tour de France ?
-- Combien font 2^101 ? (la calculatrice refuse : exposant trop grand)
+- Combien font 2^100 ? (exposant 100 : la limite de la calculatrice, incluse)
 
 ## Limites connues
 
@@ -164,6 +164,8 @@ Ce qui est testé : la calculatrice (résultats et refus), `repondre()` (questio
 - **Qualité des sources** : l'agent peut mal lire une page ou citer une source faible (par exemple un site peu fiable). Vérifiez les faits importants.
 - **Consignes piégées dans les pages web** : une page lue par l'agent peut contenir des instructions malveillantes. La phrase du prompt système réduit ce risque sans le supprimer, et aucun contrôle déterministe ne vérifie les sources (contrairement au projet sourcerun).
 - **Nombres mal interprétés** : un nombre lu dans une page peut être mal compris (unités, formats) avant d'être passé à la calculatrice, qui garantit seulement l'arithmétique.
+- **Refus de la calculatrice contourné** : le prompt système interdit au modèle de calculer lui-même et lui demande de signaler un refus de la calculatrice, mais le modèle peut malgré tout contourner un refus et donner un résultat calculé de tête, parfois faux. La consigne réduit ce risque sans le supprimer.
+- **Très grands nombres** : la calculatrice refuse les exposants de plus de 100 (en valeur absolue) et les résultats de plus de 10^100.
 - **Pas de mémoire** : chaque question est traitée seule, sans souvenir des précédentes.
 - **Pas d'authentification** : l'API et l'interface sont prévues pour un accès local uniquement.
 - **Limite de 10 étapes** par question : une question qui demande beaucoup de recherches et de calculs peut s'arrêter avec un message d'erreur.

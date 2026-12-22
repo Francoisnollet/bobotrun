@@ -25,6 +25,11 @@ class TestCalculatriceSucces(unittest.TestCase):
     def test_exposant_100_limite_incluse(self):
         self.assertEqual(calculer("2**100"), str(2**100))
 
+    def test_exemple_de_l_interface_2_chapeau_100(self):
+        # Exemple affiche dans l'interface : accepte et exact.
+        self.assertEqual(calculer("2^100"), "1267650600228229401496703205376")
+        self.assertEqual(calculer("2^100"), str(2**100))
+
     def test_expression_de_100_caracteres_acceptee(self):
         expression = "1" * 100  # environ 1,1 x 10**99 : sous la limite de 10**100
         self.assertEqual(len(expression), 100)

@@ -15,6 +15,16 @@ class TestSystemPrompt(unittest.TestCase):
             "tavily_search",
             "calculatrice",
             "Ne calcule jamais de tête",
+            # Regle « jamais de calcul sans l'outil »
+            "Tout calcul, même simple, passe par l'outil calculatrice",
+            "ne calcule jamais toi-même",
+            "aucun résultat de calcul qui ne vienne pas de cet outil",
+            # Regle « dire le refus »
+            "Si la calculatrice renvoie une erreur ou un refus, dis-le clairement",
+            "explique la raison en une phrase",
+            "ne donne aucun résultat inventé",
+            # Variante seulement avec l'accord de l'utilisateur
+            "ne la calcule que si l'utilisateur le demande ou l'accepte",
             "langue de l'utilisateur",
             "texte brut",
             "pas de Markdown",
