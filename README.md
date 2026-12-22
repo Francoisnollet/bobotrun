@@ -154,8 +154,7 @@ Ce qui est testé : la calculatrice (résultats et refus), `repondre()` (questio
 ## Exemples de questions
 
 - Combien font (17 * 23)^2 ?
-- Quelle est la population de Lyon d'après une source récente ? Combien cela fait-il multiplié par 3 ?
-- Qui a remporté le dernier Tour de France ?
+- Quelle est la population de Lyon ? Multiplie-la par 3.
 - Combien font 2^100 ? (exposant 100 : la limite de la calculatrice, incluse)
 
 ## Limites connues
@@ -166,6 +165,8 @@ Ce qui est testé : la calculatrice (résultats et refus), `repondre()` (questio
 - **Nombres mal interprétés** : un nombre lu dans une page peut être mal compris (unités, formats) avant d'être passé à la calculatrice, qui garantit seulement l'arithmétique.
 - **Refus de la calculatrice contourné** : le prompt système interdit au modèle de calculer lui-même et lui demande de signaler un refus de la calculatrice, mais le modèle peut malgré tout contourner un refus et donner un résultat calculé de tête, parfois faux. La consigne réduit ce risque sans le supprimer.
 - **Notation LaTeX** : le modèle écrit parfois du LaTeX malgré la consigne. La réponse est nettoyée, mais seulement pour ces séquences : les délimiteurs `\(` `\)` `\[` `\]` sont retirés, `\times` et `\cdot` deviennent « × », `\div` devient « ÷ », `\,` et `\;` deviennent une espace. D'autres notations LaTeX (`\frac`, `\text`, `\sqrt`, `$`...) peuvent encore apparaître telles quelles. Le nettoyage procède par remplacements exacts : `\cdots`, `\timesX` ou un texte contenant littéralement `\(` ou `\[` (par exemple `C:\(dossier)`) seraient aussi modifiés. Ces cas sont rares et non couverts par les tests.
+- **Questions d'actualité** : l'agent ne connaît pas la date du jour. Pour « le dernier », « l'actuel » ou « en ce moment », il peut citer une page plus ancienne comme si elle était récente (observé : l'édition 2024 du Tour de France donnée comme la dernière, alors que des éditions plus récentes avaient eu lieu). Vérifiez la date dans la source citée.
+- **Mise en forme** : malgré la consigne de répondre en texte brut, le modèle écrit parfois du Markdown (`**gras**`) ou une citation au format `【url】`. Ils s'affichent tels quels dans la zone de réponse : aucun nettoyage n'est fait pour ces cas.
 - **Très grands nombres** : la calculatrice refuse les exposants de plus de 100 (en valeur absolue) et les résultats de plus de 10^100.
 - **Pas de mémoire** : chaque question est traitée seule, sans souvenir des précédentes.
 - **Pas d'authentification** : l'API et l'interface sont prévues pour un accès local uniquement.
