@@ -145,6 +145,37 @@ def calculatrice(expression: str) -> str:
 # Construction de l'agent et reponse a une question
 # --------------------------------------------------------------------------
 
+# Sequences LaTeX nettoyees dans la reponse (remplacements de texte exacts, dans cet ordre).
+# Rien d'autre n'est touche : $, \frac, \sqrt, \text... restent tels quels.
+_REMPLACEMENTS_LATEX = [
+    ("\\(", ""),
+    ("\\)", ""),
+    ("\\[", ""),
+    ("\\]", ""),
+    ("\\times", "×"),
+    ("\\cdot", "×"),
+    ("\\div", "÷"),
+    ("\\,", " "),
+    ("\\;", " "),
+]
+
+
+def nettoyer_texte(texte: str) -> str:
+    """Retire quelques sequences LaTeX courantes d'une reponse en texte brut.
+
+    Fonction pure : un texte sans ces sequences ressort strictement identique.
+    Ne leve jamais d'exception (une valeur qui n'est pas un texte est renvoyee telle quelle).
+    """
+    try:
+        if not isinstance(texte, str):
+            return texte
+        for ancien, nouveau in _REMPLACEMENTS_LATEX:
+            texte = texte.replace(ancien, nouveau)
+        return texte
+    except Exception:
+        return texte
+
+
 def _exiger_variable(nom):
     """Leve une erreur claire si la variable d'environnement est absente (sans jamais afficher sa valeur)."""
     if not os.environ.get(nom):
@@ -197,6 +228,7 @@ def repondre(agent, question):
         texte = resultat["messages"][-1].text
     except Exception as erreur:
         return f"Erreur : l'agent n'a pas pu répondre ({type(erreur).__name__})."
+    texte = nettoyer_texte(str(texte or ""))
     if not texte or not str(texte).strip():
         return "Erreur : l'agent a renvoyé une réponse vide."
     return str(texte)

@@ -6,7 +6,59 @@ from unittest import mock
 
 from langchain_core.messages import AIMessage, HumanMessage
 
-from agent import SYSTEM_PROMPT, build_agent, repondre
+from agent import SYSTEM_PROMPT, build_agent, nettoyer_texte, repondre
+
+
+class TestNettoyerTexte(unittest.TestCase):
+    def test_exemple_observe(self):
+        self.assertEqual(nettoyer_texte(r"\((17 \times 23)^2\)"), "(17 × 23)^2")
+
+    def test_sequences_traitees(self):
+        cas = {
+            r"\[ a \cdot b \]": " a × b ",
+            r"10 \div 2": "10 ÷ 2",
+            r"1\,000\;000": "1 000 000",
+            r"Résultat : \(2 \times 3 = 6\).": "Résultat : 2 × 3 = 6.",
+        }
+        for entree, attendu in cas.items():
+            with self.subTest(entree=entree):
+                self.assertEqual(nettoyer_texte(entree), attendu)
+
+    def test_texte_normal_inchange(self):
+        texte = "Lyon compte environ 520 000 habitants (source : insee.fr). Fois 3 : 1 560 000."
+        self.assertEqual(nettoyer_texte(texte), texte)
+
+    def test_dollar_et_barre_oblique_isolee_inchanges(self):
+        for texte in (
+            "Prix : 5 $ ou $5, et $x$ reste tel quel.",
+            r"Chemin C:\dossier\fichier.txt, une barre \ seule.",
+            r"\frac{1}{2} et \sqrt{2} et \text{mot} ne sont pas traités.",
+            "Tabulation\tet retour\nà la ligne.",
+        ):
+            with self.subTest(texte=texte):
+                self.assertEqual(nettoyer_texte(texte), texte)
+
+    def test_chaine_vide(self):
+        self.assertEqual(nettoyer_texte(""), "")
+
+    def test_multi_lignes(self):
+        entree = r"Ligne 1 : \(2 \times 3\)" + "\n" + r"Ligne 2 : \[4 \div 2\]" + "\n" + "Ligne 3 : texte\n"
+        attendu = "Ligne 1 : 2 × 3\nLigne 2 : 4 ÷ 2\nLigne 3 : texte\n"
+        self.assertEqual(nettoyer_texte(entree), attendu)
+
+    def test_ne_leve_jamais(self):
+        self.assertIsNone(nettoyer_texte(None))
+        self.assertEqual(nettoyer_texte(42), 42)
+
+    def test_appliquee_dans_repondre(self):
+        agent = FauxAgent(r"Cela fait \((17 \times 23)^2\) = 152881.")
+        self.assertEqual(repondre(agent, "Combien font (17 * 23)^2 ?"), "Cela fait (17 × 23)^2 = 152881.")
+
+    def test_reponse_reduite_a_rien_apres_nettoyage(self):
+        agent = FauxAgent(r"\(\)")
+        resultat = repondre(agent, "question")
+        self.assertTrue(resultat.startswith("Erreur :"))
+        self.assertIn("vide", resultat)
 
 
 class TestSystemPrompt(unittest.TestCase):
