@@ -2,6 +2,44 @@
 
 Agent LangChain qui répond à des questions en utilisant deux outils : une recherche web (Tavily) et une calculatrice. L'agent est exposé en API REST avec LangServe, et une interface web Gradio permet de lui poser des questions. Le tout tient dans une seule image Docker.
 
+## Aperçu
+
+L'interface après une question de calcul :
+
+![L'interface après la question « Combien font (17 * 23)^2 ? »](docs/interface.png)
+
+Le conteneur en marche, ports publiés uniquement sur 127.0.0.1 :
+
+```
+CONTAINER ID   IMAGE      COMMAND             CREATED          STATUS          PORTS                                                NAMES
+46f838373966   bobotrun   "python start.py"   18 seconds ago   Up 17 seconds   127.0.0.1:7860->7860/tcp, 127.0.0.1:8000->8000/tcp   bobotrun
+```
+
+Le contenu de l'image : fichiers copiés un par un, utilisateur non administrateur :
+
+```
+/app:
+total 60
+drwxr-xr-x 1 root root  4096 Dec 22 17:13 .
+drwxr-xr-x 1 root root  4096 Dec 22 17:42 ..
+-rwxr-xr-x 1 root root  9153 Dec 22 17:06 agent.py
+-rwxr-xr-x 1 root root  4432 Dec 22 16:54 app.py
+-rwxr-xr-x 1 root root   420 Dec 22 14:04 requirements.txt
+-rwxr-xr-x 1 root root  1131 Dec 22 14:09 server.py
+-rwxr-xr-x 1 root root  3096 Dec 22 14:40 start.py
+drwxr-xr-x 1 root root  4096 Dec 22 17:13 static
+-rwxr-xr-x 1 root root 15170 Dec 22 16:36 style.py
+
+/app/static:
+total 76
+drwxr-xr-x 1 root root  4096 Dec 22 17:13 .
+drwxr-xr-x 1 root root  4096 Dec 22 17:13 ..
+-rwxr-xr-x 1 root root 31432 Dec 22 16:12 JetBrainsMono-latin.woff2
+-rwxr-xr-x 1 root root  9187 Dec 22 16:13 LICENSES.txt
+-rwxr-xr-x 1 root root 22288 Dec 22 16:12 SpaceGrotesk-latin.woff2
+bobotrun
+```
+
 ## Architecture
 
 ```

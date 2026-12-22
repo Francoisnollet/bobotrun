@@ -17,8 +17,8 @@ from pathlib import Path
 RACINE = Path(__file__).resolve().parent.parent
 # design_ref : maquette externe en lecture seule (non livree, ignoree par git et docker).
 DOSSIERS_EXCLUS = {".venv", ".claude", "__pycache__", ".gradio", ".git", "design_ref"}
-# Fichiers binaires (polices) : jamais lus comme du texte.
-EXTENSIONS_BINAIRES = {".woff2"}
+# Fichiers binaires (polices, images) : jamais lus comme du texte.
+EXTENSIONS_BINAIRES = {".woff2", ".png"}
 # CLAUDE.md appartient a l'utilisateur (fins de ligne CRLF) : on n'y touche pas.
 FICHIERS_EXCLUS = {"CLAUDE.md"}
 
@@ -104,6 +104,22 @@ class TestHygiene(unittest.TestCase):
             nom = str(chemin.relative_to(RACINE))
             with self.subTest(fichier=nom):
                 self.assertFalse(b"\r\n" in chemin.read_bytes(), f"{nom} : fins de ligne CRLF")
+
+    def test_binaires_jamais_lus_comme_du_texte(self):
+        textes = {chemin.relative_to(RACINE).as_posix() for chemin in fichiers_texte_du_projet()}
+        for nom in ("docs/interface.png", "static/JetBrainsMono-latin.woff2", "static/SpaceGrotesk-latin.woff2"):
+            with self.subTest(fichier=nom):
+                self.assertNotIn(nom, textes)
+
+    def test_images_du_readme_presentes_dans_docs(self):
+        # Seule l'existence du fichier est verifiee : l'image n'est jamais ouverte.
+        texte = (RACINE / "README.md").read_text(encoding="utf-8")
+        images = re.findall(r"!\[[^\]]*\]\(([^)\s]+)\)", texte)
+        self.assertIn("docs/interface.png", images)
+        for image in images:
+            with self.subTest(image=image):
+                self.assertTrue(image.startswith("docs/"), f"{image} : image hors de docs/")
+                self.assertTrue((RACINE / image).is_file(), f"{image} : fichier absent")
 
 
 if __name__ == "__main__":
