@@ -5,11 +5,19 @@ des cles (modele Groq, recherche Tavily) ne sont crees que dans build_agent().
 """
 
 import ast
+import json
 import math
 import operator
 import os
+import sys
+import tempfile
+import threading
+import time
+from datetime import datetime, timezone
+from pathlib import Path
 
 from langchain.agents import create_agent
+from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.tools import tool
 
 SYSTEM_PROMPT = (
@@ -40,6 +48,22 @@ EXPOSANT_MAX = 100
 VALEUR_MAX = 10**100
 LONGUEUR_MAX_QUESTION = 1000
 LIMITE_ETAPES = 10
+
+# Journaux (actives seulement si BOBOTRUN_DATA_DIR est definie)
+VARIABLE_DOSSIER_DONNEES = "BOBOTRUN_DATA_DIR"
+FICHIER_TRACE = "trace.jsonl"
+FICHIER_USAGE = "usage.jsonl"
+RETENTION_SECONDES = 30 * 24 * 3600
+LIGNES_MAX = 2000
+NETTOYAGE_TOUTES_LES = 100
+MAX_QUESTION_JOURNAL = 500
+MAX_REPONSE_JOURNAL = 500
+MAX_ETAPE_JOURNAL = 300
+MAX_NOM_OUTIL_JOURNAL = 100
+AVERTISSEMENT_JOURNAL = (
+    "bobotrun : avertissement : impossible d'écrire un journal "
+    "(dossier non accessible en écriture) ; l'application continue sans ce journal."
+)
 
 
 # --------------------------------------------------------------------------
@@ -142,6 +166,237 @@ def calculatrice(expression: str) -> str:
 
 
 # --------------------------------------------------------------------------
+# Journaux JSON (une ligne JSON par evenement). Utilises par l'API (trace.jsonl)
+# et par l'interface (usage.jsonl) : chaque fichier n'est ECRIT que par un seul
+# processus. Jamais de variables d'environnement, de cles, de mots de passe ni
+# d'en-tetes HTTP : seuls les champs passes explicitement sont ecrits.
+# --------------------------------------------------------------------------
+
+def horodatage_utc(secondes):
+    """Horodatage ISO 8601 en UTC, a la seconde (ex. 2026-12-23T10:00:00+00:00)."""
+    return datetime.fromtimestamp(secondes, tz=timezone.utc).isoformat(timespec="seconds")
+
+
+def lire_horodatage(texte):
+    """Inverse de horodatage_utc : renvoie des secondes, ou None si illisible ou sans fuseau."""
+    try:
+        moment = datetime.fromisoformat(texte)
+    except (TypeError, ValueError):
+        return None
+    if moment.tzinfo is None:
+        return None
+    return moment.timestamp()
+
+
+def tronquer(texte, maximum):
+    """Texte d'au plus `maximum` caracteres (le dernier devient « … » s'il est coupe)."""
+    texte = "" if texte is None else str(texte)
+    if len(texte) <= maximum:
+        return texte
+    return texte[: maximum - 1] + "…"
+
+
+class JournalJsonl:
+    """Fichier JSON Lines avec retention : 30 jours et 2000 lignes au plus.
+
+    - une seule ecriture (write) par ligne, en mode ajout ;
+    - nettoyage au demarrage (demarrer) et toutes les 100 ecritures, par
+      reecriture dans un fichier temporaire puis remplacement ;
+    - dossier non accessible : un seul avertissement sur stderr, sans contenu,
+      et aucune exception.
+    """
+
+    def __init__(self, chemin, horloge=time.time, sortie_erreur=None):
+        self.chemin = Path(chemin)
+        self._horloge = horloge
+        self._sortie_erreur = sortie_erreur
+        self._verrou = threading.Lock()
+        self._ecritures = 0
+        self._averti = False
+
+    def maintenant(self):
+        return self._horloge()
+
+    def _avertir(self):
+        if self._averti:
+            return
+        self._averti = True
+        try:
+            print(AVERTISSEMENT_JOURNAL, file=self._sortie_erreur or sys.stderr, flush=True)
+        except Exception:
+            pass
+
+    def demarrer(self):
+        """Nettoyage de demarrage (a appeler par le processus qui ecrit ce fichier)."""
+        with self._verrou:
+            self._nettoyer()
+
+    def ajouter(self, donnees):
+        """Ajoute une ligne. Renvoie True si elle est ecrite. Ne leve jamais."""
+        try:
+            ligne = json.dumps(donnees, ensure_ascii=False, default=str) + "\n"
+        except (TypeError, ValueError):
+            return False
+        with self._verrou:
+            try:
+                self.chemin.parent.mkdir(parents=True, exist_ok=True)
+                with open(self.chemin, "a", encoding="utf-8", newline="\n") as fichier:
+                    fichier.write(ligne)
+            except OSError:
+                self._avertir()
+                return False
+            self._ecritures += 1
+            if self._ecritures % NETTOYAGE_TOUTES_LES == 0:
+                self._nettoyer()
+            return True
+
+    def _lignes_brutes(self):
+        # newline="" : aucune conversion ; decoupage sur \n seulement (json.dumps
+        # echappe les retours a la ligne d'une valeur, jamais U+2028).
+        with open(self.chemin, encoding="utf-8", newline="") as fichier:
+            return [ligne for ligne in fichier.read().split("\n") if ligne.strip()]
+
+    def lire(self):
+        """Renvoie les entrees (dictionnaires) dans l'ordre du fichier ; [] si absent ou illisible."""
+        try:
+            lignes = self._lignes_brutes()
+        except (OSError, UnicodeDecodeError):
+            return []
+        entrees = []
+        for ligne in lignes:
+            try:
+                entree = json.loads(ligne)
+            except ValueError:
+                continue
+            if isinstance(entree, dict):
+                entrees.append(entree)
+        return entrees
+
+    def _nettoyer(self):
+        try:
+            lignes = self._lignes_brutes()
+        except FileNotFoundError:
+            return
+        except (OSError, UnicodeDecodeError):
+            self._avertir()
+            return
+        limite = self._horloge() - RETENTION_SECONDES
+        gardees = []
+        for ligne in lignes:
+            try:
+                entree = json.loads(ligne)
+            except ValueError:
+                continue
+            moment = lire_horodatage(entree.get("horodatage")) if isinstance(entree, dict) else None
+            if moment is None or moment < limite:
+                continue
+            gardees.append(ligne)
+        gardees = gardees[-LIGNES_MAX:]
+        if gardees == lignes:
+            return
+        temporaire = None
+        try:
+            descripteur, temporaire = tempfile.mkstemp(
+                dir=self.chemin.parent, prefix=self.chemin.name + ".", suffix=".tmp"
+            )
+            with os.fdopen(descripteur, "w", encoding="utf-8", newline="\n") as fichier:
+                fichier.write("".join(ligne + "\n" for ligne in gardees))
+            os.replace(temporaire, self.chemin)
+        except OSError:
+            self._avertir()
+            if temporaire is not None:
+                try:
+                    os.unlink(temporaire)
+                except OSError:
+                    pass
+
+
+_JOURNAUX = {}
+_VERROU_JOURNAUX = threading.Lock()
+
+
+def journal_depuis_env(nom_fichier, environ=None):
+    """Journal du dossier BOBOTRUN_DATA_DIR, ou None si la variable n'est pas definie.
+
+    Le premier appel pour un fichier fait le nettoyage de demarrage.
+    """
+    environ = os.environ if environ is None else environ
+    dossier = environ.get(VARIABLE_DOSSIER_DONNEES)
+    if not dossier:
+        return None
+    cle = (dossier, nom_fichier)
+    with _VERROU_JOURNAUX:
+        journal = _JOURNAUX.get(cle)
+        if journal is None:
+            journal = JournalJsonl(Path(dossier) / nom_fichier)
+            journal.demarrer()
+            _JOURNAUX[cle] = journal
+    return journal
+
+
+def _texte_message(message):
+    try:
+        texte = message.text
+    except Exception:
+        texte = message.content
+    return "" if texte is None else str(texte)
+
+
+def extraire_etapes(resultat):
+    """Etapes d'un resultat d'agent : appels d'outils (nom + arguments) puis resultats.
+
+    Renvoie None si la structure est inattendue (on ne journalise alors que la reponse).
+    """
+    try:
+        messages = resultat["messages"]
+        if not isinstance(messages, list):
+            return None
+        etapes = []
+        for message in messages:
+            if isinstance(message, AIMessage):
+                appels = message.tool_calls or []
+                if not isinstance(appels, list):
+                    return None
+                for appel in appels:
+                    if not isinstance(appel, dict) or not isinstance(appel.get("name"), str):
+                        return None
+                    arguments = json.dumps(appel.get("args", {}), ensure_ascii=False, default=str)
+                    etapes.append({
+                        "outil": tronquer(appel["name"], MAX_NOM_OUTIL_JOURNAL),
+                        "arguments": tronquer(arguments, MAX_ETAPE_JOURNAL),
+                    })
+            elif isinstance(message, ToolMessage):
+                etapes.append({
+                    "outil": tronquer(message.name or "", MAX_NOM_OUTIL_JOURNAL),
+                    "resultat": tronquer(_texte_message(message), MAX_ETAPE_JOURNAL),
+                })
+        return etapes
+    except Exception:
+        return None
+
+
+def _journaliser_parcours(journal, question, etapes, reponse, duree_ms, erreur):
+    """Ecrit une ligne dans trace.jsonl. Ne leve jamais d'exception."""
+    try:
+        if journal is None:
+            journal = journal_depuis_env(FICHIER_TRACE)
+        if journal is None:
+            return
+        ligne = {
+            "horodatage": horodatage_utc(journal.maintenant()),
+            "question": tronquer(question, MAX_QUESTION_JOURNAL),
+        }
+        if etapes is not None:
+            ligne["etapes"] = etapes
+        ligne["reponse"] = tronquer(reponse, MAX_REPONSE_JOURNAL)
+        ligne["duree_ms"] = int(duree_ms)
+        ligne["erreur"] = erreur
+        journal.ajouter(ligne)
+    except Exception:
+        pass
+
+
+# --------------------------------------------------------------------------
 # Construction de l'agent et reponse a une question
 # --------------------------------------------------------------------------
 
@@ -211,15 +466,18 @@ def build_agent(tools=None, model=None):
             request_timeout=60,
         )
 
-    return create_agent(model, tools=list(tools), system_prompt=SYSTEM_PROMPT)
+    agent = create_agent(model, tools=list(tools), system_prompt=SYSTEM_PROMPT)
+    # Demarrage de l'API : nettoyage de trace.jsonl (seulement si les journaux sont actives).
+    journal_depuis_env(FICHIER_TRACE)
+    return agent
 
 
-def repondre(agent, question):
-    """Pose la question a l'agent et renvoie toujours un texte (jamais d'exception)."""
+def _repondre_sans_journal(agent, question):
+    """Renvoie (texte, etapes, type d'erreur ou None)."""
     if not isinstance(question, str) or not question.strip():
-        return "Erreur : la question est vide."
+        return "Erreur : la question est vide.", None, "QuestionInvalide"
     if len(question) > LONGUEUR_MAX_QUESTION:
-        return "Erreur : la question est trop longue (maximum 1000 caractères)."
+        return "Erreur : la question est trop longue (maximum 1000 caractères).", None, "QuestionInvalide"
     try:
         resultat = agent.invoke(
             {"messages": [{"role": "user", "content": question}]},
@@ -227,8 +485,23 @@ def repondre(agent, question):
         )
         texte = resultat["messages"][-1].text
     except Exception as erreur:
-        return f"Erreur : l'agent n'a pas pu répondre ({type(erreur).__name__})."
+        nom = type(erreur).__name__
+        return f"Erreur : l'agent n'a pas pu répondre ({nom}).", None, nom
+    etapes = extraire_etapes(resultat)
     texte = nettoyer_texte(str(texte or ""))
     if not texte or not str(texte).strip():
-        return "Erreur : l'agent a renvoyé une réponse vide."
-    return str(texte)
+        return "Erreur : l'agent a renvoyé une réponse vide.", etapes, "ReponseVide"
+    return str(texte), etapes, None
+
+
+def repondre(agent, question, journal=None):
+    """Pose la question a l'agent et renvoie toujours un texte (jamais d'exception).
+
+    Si les journaux sont actives (ou si un journal est passe), le parcours est
+    ecrit dans trace.jsonl ; une erreur de journal ne change jamais la reponse.
+    """
+    debut = time.monotonic()
+    texte, etapes, erreur = _repondre_sans_journal(agent, question)
+    duree_ms = (time.monotonic() - debut) * 1000
+    _journaliser_parcours(journal, question, etapes, texte, duree_ms, erreur)
+    return texte

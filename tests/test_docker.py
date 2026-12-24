@@ -130,6 +130,26 @@ class TestDockerfile(unittest.TestCase):
         self.assertEqual(self.arguments("WORKDIR"), ["/app"])
         self.assertEqual(set(self.arguments("EXPOSE")[0].split()), {"8000", "7860"})
 
+    def test_dossier_des_journaux_avant_user(self):
+        # Bloc 11 : /app/data cree et confie a l'utilisateur non administrateur avant USER.
+        commandes = [i for i, (m, a) in enumerate(self.instructions)
+                     if m == "RUN" and "mkdir /app/data" in a]
+        self.assertEqual(len(commandes), 1)
+        args = self.instructions[commandes[0]][1]
+        self.assertIn("chown bobotrun /app/data", args)
+        self.assertIn("chmod 700 /app/data", args)
+        self.assertLess(commandes[0], self.mots.index("USER"))
+
+    def test_journaux_jamais_actives_dans_l_image(self):
+        # Aucune instruction (commentaires exclus) ne definit ni n'utilise la variable.
+        for mot, args in self.instructions:
+            with self.subTest(instruction=mot):
+                self.assertNotIn("BOBOTRUN_DATA_DIR", args)
+        self.assertNotIn("BOBOTRUN_DATA_DIR", self.variables_env())
+        for mot in ("BOBOTRUN_USER_PASSWORD", "BOBOTRUN_ADMIN_PASSWORD"):
+            self.assertNotIn(mot, lire("Dockerfile"))
+        self.assertNotIn("VOLUME", self.mots)
+
     def test_cmd_lance_start_py(self):
         self.assertEqual(self.mots[-1], "CMD")
         self.assertEqual(json.loads(self.arguments("CMD")[0]), ["python", "start.py"])
@@ -157,7 +177,8 @@ class TestDockerignore(unittest.TestCase):
         self.assertEqual(exceptions, FICHIERS_IMAGE)
 
     def test_exclusions_explicites(self):
-        for motif in (SECRETS, SECRETS + ".*", ".venv", ".git", ".claude", "CLAUDE.md", "design_ref", "tests", "__pycache__"):
+        # Bloc 11 : « data » ajoute (journaux locaux jamais copies dans l'image).
+        for motif in (SECRETS, SECRETS + ".*", ".venv", ".git", ".claude", "CLAUDE.md", "design_ref", "data", "tests", "__pycache__"):
             with self.subTest(motif=motif):
                 self.assertIn(motif, self.lignes)
 
@@ -165,7 +186,8 @@ class TestDockerignore(unittest.TestCase):
 class TestGitignore(unittest.TestCase):
     def test_motifs(self):
         lignes = lignes_utiles(".gitignore")
-        for motif in (".venv/", "__pycache__/", "*.pyc", SECRETS, SECRETS + ".*", ".claude/", "CLAUDE.md", "design_ref/"):
+        # Bloc 11 : « data/ » ajoute (journaux).
+        for motif in (".venv/", "__pycache__/", "*.pyc", SECRETS, SECRETS + ".*", ".claude/", "CLAUDE.md", "design_ref/", "data/"):
             with self.subTest(motif=motif):
                 self.assertIn(motif, lignes)
 
@@ -184,6 +206,13 @@ class TestReadme(unittest.TestCase):
 
     def test_commande_des_tests(self):
         self.assertIn(r".venv\Scripts\python.exe -m unittest discover -s tests -v", self.texte)
+
+    def test_section_acces_protege(self):
+        self.assertIn("## Accès protégé et administration", self.texte)
+        for variable in ("BOBOTRUN_USER_PASSWORD", "BOBOTRUN_ADMIN_PASSWORD",
+                         "BOBOTRUN_USER_DAILY_LIMIT", "BOBOTRUN_DATA_DIR", "/app/data"):
+            with self.subTest(variable=variable):
+                self.assertIn(variable, self.texte)
 
 
 if __name__ == "__main__":

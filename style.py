@@ -115,6 +115,17 @@ body, .dark body, gradio-app, .gradio-container, .dark .gradio-container {{
   font-family: {POLICE_MONO}; font-size: 13px; font-weight: 500;
   letter-spacing: 0.02em; color: {BLANC} !important;
 }}
+.bobot-bloc .bobot-entete .bobot-entete-droite {{
+  display: flex; align-items: center; flex-wrap: wrap; gap: 20px;
+}}
+.bobot-bloc .bobot-entete a.bobot-deconnexion {{
+  font-family: {POLICE_MONO}; font-size: 13px; font-weight: 700;
+  color: {SABLE} !important; text-decoration: underline;
+  text-underline-offset: 3px;
+}}
+.bobot-bloc .bobot-entete a.bobot-deconnexion:hover {{
+  color: {BLANC} !important;
+}}
 
 /* Hero (fond quadrille sur toute la largeur) */
 .bobot-bloc .bobot-hero {{
@@ -183,7 +194,8 @@ body, .dark body, gradio-app, .gradio-container, .dark .gradio-container {{
 }}
 
 /* Champs de texte */
-#bobot-question textarea, #bobot-reponse textarea {{
+#bobot-question textarea, #bobot-reponse textarea,
+#bobot-admin-parcours textarea, #bobot-admin-usage textarea {{
   box-sizing: border-box !important; max-width: 100% !important;
   font-family: {POLICE_TEXTE} !important; font-size: 17px !important;
   color: {BLEU_NUIT} !important; background: {BLANC} !important;
@@ -191,6 +203,10 @@ body, .dark body, gradio-app, .gradio-container, .dark .gradio-container {{
 }}
 #bobot-reponse textarea {{
   line-height: 1.55 !important; min-height: 160px !important;
+}}
+#bobot-admin-parcours textarea, #bobot-admin-usage textarea {{
+  font-family: {POLICE_MONO} !important; font-size: 13px !important;
+  line-height: 1.5 !important;
 }}
 
 /* Bouton Envoyer */
@@ -209,8 +225,20 @@ body, .dark body, gradio-app, .gradio-container, .dark .gradio-container {{
   box-shadow: 2px 2px 0 {BLEU_NUIT} !important;
 }}
 
-/* Exemples en pastilles */
-#bobot-exemples {{ max-width: 100% !important; min-width: 0 !important; }}
+/* Exemples en pastilles.
+   Espace sous les pastilles : ombre (2 px) + decalage au survol (2 px)
+   + marge confortable (8 px) = 12 px. Il est donne a la rangee des pastilles
+   ET au bloc, et le bloc laisse deborder son contenu (overflow visible), pour
+   que ni le bas des pastilles ni leur ombre ne soient coupes, quel que soit
+   le conteneur qui coupe ce qui depasse. */
+#bobot-exemples {{
+  max-width: 100% !important; min-width: 0 !important;
+  overflow: visible !important; padding-bottom: 4px !important;
+}}
+#bobot-exemples .gallery {{
+  overflow: visible !important;
+  padding: 0 4px 12px 0 !important;
+}}
 #bobot-exemples button {{
   background: {BLANC} !important; color: {BLEU_NUIT} !important;
   border: 2px solid {BLEU_NUIT} !important; border-radius: 999px !important;
@@ -254,6 +282,9 @@ body, .dark body, gradio-app, .gradio-container, .dark .gradio-container {{
   font-family: {POLICE_MONO}; font-size: 13px; letter-spacing: 0.04em;
   color: #C9DAE3 !important;
 }}
+.bobot-bloc .bobot-pied .bobot-pied-journal {{
+  font-family: {POLICE_TEXTE}; font-size: 14px; color: #C9DAE3 !important;
+}}
 
 /* Ecrans etroits : tout s'empile */
 @media (max-width: 900px) {{
@@ -285,11 +316,28 @@ LOGO_HTML = (
     '<span class="bobot-logo-mot">bobot</span><span class="bobot-run">run</span></span>'
 )
 
-ENTETE_HTML = (
-    '<header class="bobot-entete"><div class="bobot-interieur">'
-    + LOGO_HTML
-    + '<span class="bobot-entete-libelle">recherche web + calculatrice</span>'
-    "</div></header>"
+_ENTETE_DEBUT = '<header class="bobot-entete"><div class="bobot-interieur">' + LOGO_HTML
+_ENTETE_LIBELLE = '<span class="bobot-entete-libelle">recherche web + calculatrice</span>'
+_ENTETE_FIN = "</div></header>"
+
+ENTETE_HTML = _ENTETE_DEBUT + _ENTETE_LIBELLE + _ENTETE_FIN
+
+# Seul lien de l'interface : relatif et interne, vers la route de deconnexion
+# fournie par Gradio (GET /logout : cookies effaces, jetons de l'utilisateur
+# retires de la memoire du serveur, retour a la racine donc a l'ecran de
+# connexion). Pas de script : un simple lien. Affiche seulement si la
+# connexion est activee.
+ROUTE_DECONNEXION = "logout"
+LIEN_DECONNEXION_HTML = (
+    '<a class="bobot-deconnexion" href="' + ROUTE_DECONNEXION + '">Se déconnecter</a>'
+)
+ENTETE_CONNEXION_HTML = (
+    _ENTETE_DEBUT
+    + '<span class="bobot-entete-droite">'
+    + _ENTETE_LIBELLE
+    + LIEN_DECONNEXION_HTML
+    + "</span>"
+    + _ENTETE_FIN
 )
 
 HERO_HTML = (
@@ -304,19 +352,38 @@ HERO_HTML = (
 
 BANDEAU_QUESTION_HTML = '<div class="bobot-bandeau">01 / Question</div>'
 BANDEAU_REPONSE_HTML = '<div class="bobot-bandeau">02 / Réponse</div>'
+BANDEAU_ADMIN_HTML = '<div class="bobot-bandeau">03 / Administration</div>'
 
-PIED_HTML = (
+_PIED_DEBUT = (
     '<footer class="bobot-pied"><div class="bobot-interieur">'
     '<div class="bobot-pied-gauche">'
     + LOGO_HTML
     + '<span class="bobot-pied-avert">Réponse générée par un modèle de langage : '
     "elle peut contenir des erreurs.</span>"
+)
+_PIED_FIN = (
     "</div>"
     '<span class="bobot-pied-droits">© 2026 bobotrun</span>'
     "</div></footer>"
 )
+PHRASE_JOURNAL = "Les questions sont enregistrées pendant 30 jours."
 
-BLOCS_HTML = [ENTETE_HTML, HERO_HTML, BANDEAU_QUESTION_HTML, BANDEAU_REPONSE_HTML, PIED_HTML]
+PIED_HTML = _PIED_DEBUT + _PIED_FIN
+# Second texte statique : pied de page quand les journaux sont actives.
+PIED_JOURNAL_HTML = (
+    _PIED_DEBUT + '<span class="bobot-pied-journal">' + PHRASE_JOURNAL + "</span>" + _PIED_FIN
+)
+
+BLOCS_HTML = [
+    ENTETE_HTML,
+    ENTETE_CONNEXION_HTML,
+    HERO_HTML,
+    BANDEAU_QUESTION_HTML,
+    BANDEAU_REPONSE_HTML,
+    BANDEAU_ADMIN_HTML,
+    PIED_HTML,
+    PIED_JOURNAL_HTML,
+]
 
 
 def _bloc(html):
@@ -327,8 +394,8 @@ def _bloc(html):
     )
 
 
-def entete():
-    return _bloc(ENTETE_HTML)
+def entete(deconnexion=False):
+    return _bloc(ENTETE_CONNEXION_HTML if deconnexion else ENTETE_HTML)
 
 
 def hero():
@@ -343,8 +410,12 @@ def bandeau_reponse():
     return _bloc(BANDEAU_REPONSE_HTML)
 
 
-def pied():
-    return _bloc(PIED_HTML)
+def bandeau_admin():
+    return _bloc(BANDEAU_ADMIN_HTML)
+
+
+def pied(journal_actif=False):
+    return _bloc(PIED_JOURNAL_HTML if journal_actif else PIED_HTML)
 
 
 # --------------------------------------------------------------------------

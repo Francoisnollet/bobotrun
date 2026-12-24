@@ -251,5 +251,116 @@ class TestInterface(unittest.TestCase):
         self.assertEqual(demo.stylesheets, [])
 
 
+class TestCarteAdminEtPied(unittest.TestCase):
+    """Bloc 11 : carte d'administration et phrase des journaux, tout en texte statique."""
+
+    def test_textes_statiques(self):
+        self.assertEqual(style.BANDEAU_ADMIN_HTML, '<div class="bobot-bandeau">03 / Administration</div>')
+        self.assertIn(style.BANDEAU_ADMIN_HTML, style.BLOCS_HTML)
+        self.assertIn(style.PIED_JOURNAL_HTML, style.BLOCS_HTML)
+        self.assertEqual(style.PHRASE_JOURNAL, "Les questions sont enregistrées pendant 30 jours.")
+        self.assertIn(style.PHRASE_JOURNAL, style.PIED_JOURNAL_HTML)
+        self.assertNotIn(style.PHRASE_JOURNAL, style.PIED_HTML)
+        for html in (style.BANDEAU_ADMIN_HTML, style.PIED_JOURNAL_HTML):
+            self.assertNotIn("<a", html.lower())
+            self.assertNotIn("{", html)
+
+    def test_couleur_de_la_phrase_des_journaux(self):
+        regles = regles_css(style.CSS_REGLES)
+        couleurs = [c for s, d in regles if s == ".bobot-bloc .bobot-pied .bobot-pied-journal"
+                    for c in COULEUR_IMPORTANTE.findall(d)]
+        self.assertEqual(couleurs, ["#C9DAE3"])
+
+    def test_pied_selon_les_journaux(self):
+        for actif, attendu, absent in ((False, style.PIED_HTML, style.PIED_JOURNAL_HTML),
+                                       (True, style.PIED_JOURNAL_HTML, style.PIED_HTML)):
+            with self.subTest(journal_actif=actif):
+                demo = app.creer_interface(journal_actif=actif)
+                valeurs = [b.value for b in demo.blocks.values() if isinstance(b, gr.HTML)]
+                self.assertIn(attendu, valeurs)
+                self.assertNotIn(absent, valeurs)
+
+    def test_interface_avec_connexion_html_uniquement_statique(self):
+        demo = app.creer_interface(connexion_active=True, journal_actif=True)
+        valeurs = []
+        for bloc in demo.blocks.values():
+            self.assertNotIsInstance(bloc, gr.Markdown)
+            if isinstance(bloc, gr.HTML):
+                self.assertIn(bloc.value, style.BLOCS_HTML)
+                self.assertIsNone(bloc.js_on_load)
+                valeurs.append(bloc.value)
+        self.assertIn(style.BANDEAU_ADMIN_HTML, valeurs)
+        config = demo.get_config_file()
+        ids_html = {b._id for b in demo.blocks.values() if isinstance(b, gr.HTML)}
+        for dependance in config["dependencies"]:
+            self.assertFalse(ids_html & set(dependance.get("outputs", [])))
+        self.assertNotIn("share", app.options_lancement())
+
+    def test_app_sans_markdown_ni_html_ni_share(self):
+        source = (RACINE / "app.py").read_text(encoding="utf-8")
+        for interdit in ("gr." + "Markdown", "gr." + "HTML", "share" + "=True", "share" + "=", 'api_visibility="public"'):
+            self.assertFalse(interdit in source, f"app.py : {interdit}")
+
+
+BALISE_A = re.compile(r"<a\b[^>]*>", re.IGNORECASE)
+LIEN_ATTENDU = '<a class="bobot-deconnexion" href="logout">'
+
+
+class TestDeconnexionEtExemples(unittest.TestCase):
+    """Bloc 13 : lien « Se deconnecter » (seul lien permis) et espace sous les exemples."""
+
+    def test_un_seul_lien_dans_toute_l_interface(self):
+        # Ancienne attente : aucun lien dans les blocs HTML (verifie seulement pour la
+        # carte admin et le pied). Nouvelle : exactement UN lien, ce lien-la, et
+        # uniquement dans l'en-tete avec connexion.
+        liens = [(i, b) for i, html in enumerate(style.BLOCS_HTML) for b in BALISE_A.findall(html)]
+        self.assertEqual(liens, [(style.BLOCS_HTML.index(style.ENTETE_CONNEXION_HTML), LIEN_ATTENDU)])
+        self.assertEqual(style.ENTETE_CONNEXION_HTML.lower().count("<a"), 1)
+        self.assertNotIn("<a", style.ENTETE_HTML.lower())
+        self.assertIn(LIEN_ATTENDU + "Se déconnecter</a>", style.ENTETE_CONNEXION_HTML)
+
+    def test_lien_relatif_interne_sans_script(self):
+        self.assertEqual(style.ROUTE_DECONNEXION, "logout")
+        lien = style.LIEN_DECONNEXION_HTML
+        for interdit in ("://", "//", "javascript", "target=", "<script", "http"):
+            self.assertNotIn(interdit, lien.lower())
+        self.assertIsNone(ATTRIBUT_ON.search(lien))
+        self.assertFalse(style.ROUTE_DECONNEXION.startswith("/"))
+        self.assertNotIn(":", style.ROUTE_DECONNEXION)
+
+    def test_entete_selon_la_connexion(self):
+        for active, attendu, absent in ((False, style.ENTETE_HTML, style.ENTETE_CONNEXION_HTML),
+                                        (True, style.ENTETE_CONNEXION_HTML, style.ENTETE_HTML)):
+            with self.subTest(connexion_active=active):
+                demo = app.creer_interface(connexion_active=active)
+                valeurs = [b.value for b in demo.blocks.values() if isinstance(b, gr.HTML)]
+                self.assertIn(attendu, valeurs)
+                self.assertNotIn(absent, valeurs)
+                self.assertEqual(sum("bobot-deconnexion" in v for v in valeurs), int(active))
+
+    def test_couleurs_du_lien_sur_fond_bleu_nuit(self):
+        regles = regles_css(style.CSS_REGLES)
+        couleurs = [c for s, d in regles if s.startswith(".bobot-bloc .bobot-entete a.bobot-deconnexion")
+                    for c in COULEUR_IMPORTANTE.findall(d)]
+        self.assertEqual(couleurs, ["#FFDFA6", "#FFFFFF"])  # normal, puis survol
+
+    def test_espace_sous_les_exemples(self):
+        regles = dict(regles_css(style.CSS_REGLES))
+        ombre = re.search(r"box-shadow:\s*(\d+)px\s+(\d+)px", regles["#bobot-exemples button"])
+        decalage_vertical = int(ombre.group(2))
+        survol = re.search(r"translate\(\d+px,\s*(\d+)px\)", regles["#bobot-exemples button:hover"])
+        deplacement_survol = int(survol.group(1))
+        rangee = regles["#bobot-exemples .gallery"]
+        self.assertIn("overflow: visible !important", rangee)
+        padding = re.search(r"padding:\s*(\d+)(?:px)?\s+(\d+)(?:px)?\s+(\d+)px\s+(\d+)(?:px)?", rangee)
+        bas, droite = int(padding.group(3)), int(padding.group(2))
+        # au moins la hauteur de l'ombre (et le decalage au survol), plus une marge de 8 px
+        self.assertGreaterEqual(bas, decalage_vertical + deplacement_survol + 8)
+        self.assertGreaterEqual(droite, int(ombre.group(1)) + 2)
+        bloc = regles["#bobot-exemples"]
+        self.assertIn("overflow: visible !important", bloc)
+        self.assertIn("max-width: 100% !important", bloc)
+
+
 if __name__ == "__main__":
     unittest.main()

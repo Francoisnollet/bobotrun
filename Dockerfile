@@ -27,6 +27,10 @@ COPY static/JetBrainsMono-latin.woff2 /app/static/JetBrainsMono-latin.woff2
 COPY static/SpaceGrotesk-latin.woff2 /app/static/SpaceGrotesk-latin.woff2
 COPY static/LICENSES.txt /app/static/LICENSES.txt
 
+# Dossier des journaux, a monter en volume ; il n'est utilise que si
+# BOBOTRUN_DATA_DIR est definie au deploiement (jamais ici).
+RUN mkdir /app/data && chown bobotrun /app/data && chmod 700 /app/data
+
 USER bobotrun
 
 EXPOSE 8000 7860

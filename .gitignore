@@ -16,3 +16,6 @@ design_ref/
 
 # Fichiers generes par Gradio
 .gradio/
+
+# Journaux (questions des utilisateurs) : jamais suivis
+data/

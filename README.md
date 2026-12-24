@@ -64,9 +64,9 @@ Le lanceur `start.py` démarre `server.py` puis `app.py`. Si l'un des deux s'arr
 
 | Fichier | Rôle |
 |---|---|
-| `agent.py` | Prompt système, outil `calculatrice`, `build_agent()`, `repondre()` |
+| `agent.py` | Prompt système, outil `calculatrice`, `build_agent()`, `repondre()`, journal du parcours (`trace.jsonl`) |
 | `server.py` | `creer_app()` : FastAPI + LangServe `add_routes`, seule la route `/invoke` est ouverte |
-| `app.py` | Interface Gradio, fonction `interroger()` qui appelle `/invoke` |
+| `app.py` | Interface Gradio, fonction `interroger()` qui appelle `/invoke`, connexion facultative, limite quotidienne, journal d'utilisation (`usage.jsonl`), carte d'administration |
 | `start.py` | Lanceur des deux programmes |
 | `style.py` | Habillage de l'interface : CSS (polices intégrées), thème Gradio et blocs HTML statiques |
 | `static/` | Polices JetBrains Mono et Space Grotesk (sous-ensembles latins, `.woff2`) et leurs licences (`LICENSES.txt`) |
@@ -179,15 +179,92 @@ Puis ouvrez http://127.0.0.1:7860.
 
 Pour arrêter : Ctrl+C dans la fenêtre du conteneur.
 
+## Accès protégé et administration
+
+Par défaut, rien ne change : sans les variables ci-dessous, il n'y a ni page de connexion, ni journal, ni limite.
+
+### Variables d'environnement
+
+| Variable | Rôle |
+|---|---|
+| `BOBOTRUN_USER_PASSWORD` | Mot de passe du compte « prof » (utilisateur) |
+| `BOBOTRUN_ADMIN_PASSWORD` | Mot de passe du compte « admin » |
+| `BOBOTRUN_USER_DAILY_LIMIT` | Nombre de questions par 24 h pour « prof » : entier de 1 à 1000, 15 par défaut |
+| `BOBOTRUN_DATA_DIR` | Dossier des journaux (dans le conteneur : `/app/data`) ; sans cette variable, aucun journal n'est écrit |
+
+Règles vérifiées au démarrage de l'interface (échec fermé : l'interface refuse de démarrer, avec un message qui nomme la variable sans jamais afficher sa valeur, et `start.py` arrête alors l'ensemble) :
+
+- aucune des deux variables de mot de passe : pas de connexion ;
+- une seule des deux, ou un mot de passe de moins de 16 caractères : démarrage refusé ;
+- les deux, de 16 caractères ou plus : page de connexion de Gradio, avec les comptes « prof » et « admin » ;
+- `BOBOTRUN_USER_DAILY_LIMIT` présente mais qui n'est pas un entier de 1 à 1000 : démarrage refusé (même sans connexion).
+
+La vérification du mot de passe utilise `hmac.compare_digest` et fait toujours les quatre comparaisons (nom et mot de passe des deux comptes), quel que soit le compte essayé. Le mot de passe saisi n'est ni écrit dans un journal ni affiché.
+
+### Deux rôles
+
+- **prof** (utilisateur) : pose des questions, dans la limite quotidienne.
+- **admin** : pose des questions sans limite et voit la carte « 03 / Administration ».
+
+La carte « 03 / Administration » contient deux zones de texte non modifiables, « Parcours des dernières questions » et « Journal d'utilisation », et un bouton « Actualiser ». Elle n'existe que si la connexion est activée. Elle est masquée et ses zones sont vides dans la page envoyée au navigateur ; au chargement, elle n'est affichée et remplie que pour « admin ». Le serveur vérifie le rôle à chaque demande : pour « prof » ou un utilisateur inconnu, le bouton « Actualiser » ne renvoie que du vide.
+
+### Déconnexion
+
+Quand la connexion est activée, l'en-tête affiche un lien « Se déconnecter ». Il mène à la route `/logout` fournie par Gradio, qui efface les cookies de connexion, retire de la mémoire du serveur **tous** les jetons du compte, puis renvoie à l'écran de connexion. Comme le compte « prof » est partagé, une personne qui se déconnecte déconnecte aussi toutes les autres personnes connectées en « prof ». Sans connexion, le lien n'apparaît pas.
+
+### Limite quotidienne (compte « prof » seulement)
+
+- Fenêtre glissante de 24 heures, par identifiant.
+- Le compteur est vérifié et incrémenté en une seule opération protégée par un verrou, avant tout appel à l'API : même avec plusieurs questions envoyées en même temps, la limite n'est jamais dépassée.
+- Seules les questions valides comptent (non vides, 1000 caractères au plus), que leur réponse soit un succès ou une erreur.
+- Limite atteinte : l'API n'est pas appelée et l'interface affiche « Limite atteinte : N questions par 24 h. Réessayez dans X h Y min. », calculé d'après la plus ancienne question de la fenêtre.
+- Après chaque réponse, « prof » voit « Questions restantes sur 24 h : R/N ». Rien pour « admin ».
+- En tête du « Journal d'utilisation », l'admin voit par exemple « prof : 7 utilisées / 15 sur les dernières 24 h ».
+- Avec les journaux, le compteur est rechargé au démarrage depuis `usage.jsonl` (questions « ok » et « erreur » des dernières 24 h) : un redémarrage ne le remet pas à zéro. Sans journal, le compteur n'existe qu'en mémoire et repart de zéro à chaque redémarrage.
+
+### Journaux
+
+Ils ne sont écrits que si `BOBOTRUN_DATA_DIR` est définie. Ce sont des fichiers JSON simples, une ligne par événement :
+
+- `trace.jsonl`, écrit par l'API : horodatage UTC, question (500 caractères au plus), étapes (pour chaque appel d'outil : nom de l'outil et arguments, puis résultat, 300 caractères au plus chacun), réponse finale (500 caractères au plus), durée en millisecondes, type d'erreur éventuel. Si la structure de la réponse de l'agent est inattendue, les étapes sont omises.
+- `usage.jsonl`, écrit par l'interface : horodatage UTC, utilisateur, question (500 caractères au plus), durée, statut `ok`, `erreur` ou `limite`.
+
+Durée : au démarrage, puis toutes les 100 écritures, chaque programme retire de son fichier les lignes de plus de 30 jours et n'en garde que les 2000 dernières. Quand les journaux sont activés, le pied de page indique « Les questions sont enregistrées pendant 30 jours. »
+
+Si le dossier n'est pas accessible en écriture, un seul avertissement est écrit sur la sortie d'erreur (sans contenu) et l'application continue sans journal. Les journaux ne contiennent ni variables d'environnement, ni clés, ni mots de passe, ni en-têtes HTTP : un test place de fausses clés et de faux mots de passe dans l'environnement et vérifie qu'ils n'apparaissent dans aucun des deux fichiers.
+
+### Lancement Docker avec connexion et journaux
+
+Définissez d'abord dans la fenêtre les deux mots de passe (au moins 16 caractères, choisis par vous), comme les clés API. Puis :
+
+```
+docker run --rm -e GROQ_API_KEY -e TAVILY_API_KEY -e BOBOTRUN_USER_PASSWORD -e BOBOTRUN_ADMIN_PASSWORD -e BOBOTRUN_DATA_DIR=/app/data -v bobotrun-data:/app/data -p 127.0.0.1:7860:7860 bobotrun
+```
+
+- Le volume `bobotrun-data` est monté sur `/app/data`. Dans l'image, ce dossier appartient à l'utilisateur non administrateur `bobotrun` (droits 700). Le Dockerfile ne définit pas `BOBOTRUN_DATA_DIR` : les journaux ne sont activés qu'au lancement.
+- Le port 8000 n'est pas publié : l'API n'a pas de connexion, seule l'interface (port 7860) est protégée.
+
+### Limites connues de l'accès protégé
+
+- **Identifiants partagés** : un seul compte « prof » pour toutes les personnes qui ont le mot de passe.
+- **Quota par identifiant** : il compte les questions du compte « prof », pas celles d'une personne ni d'une adresse IP.
+- **Admin sans plafond** : son mot de passe doit être fort.
+- **Aucune limitation du nombre d'essais de connexion**.
+- **Page de connexion fournie par Gradio** : elle ne reçoit ni le CSS ni le thème de bobotrun, qui ne sont envoyés qu'après la connexion. Ses textes viennent de la traduction intégrée à Gradio, d'après la langue du navigateur (en français : « nom d'utilisateur », « mot de passe », sans majuscule). On ne peut les changer qu'en modifiant Gradio ou en construisant notre propre page de connexion.
+- **Déconnexion par un simple lien** : n'importe quelle page web peut aussi déclencher `/logout` et vous déconnecter (sans accéder à vos données). Derrière un proxy, Gradio calcule l'adresse de retour à partir de la requête ; elle n'a pas été vérifiée dans ce cas.
+- **API sans connexion** : la route `/invoke` (port 8000) reste ouverte à qui peut la joindre ; ne publiez pas ce port.
+- **Journaux en JSON simple** : non chiffrés, lisibles par quiconque accède au volume.
+- **Sans journal**, le compteur de questions repart de zéro à chaque redémarrage.
+
 ## Tests
 
-Les tests n'utilisent ni le réseau ni les clés : l'agent, le serveur et les appels HTTP sont remplacés par des imitations. Le Dockerfile et le `.dockerignore` sont vérifiés par simple lecture, sans lancer Docker.
+Les tests n'utilisent ni Internet ni les clés : l'agent, le serveur et les appels HTTP sont remplacés par des imitations. Seule exception, trois tests démarrent vraiment l'interface (avec connexion, sans connexion, et pour la déconnexion), uniquement sur `127.0.0.1` et sur un port libre, puis l'arrêtent. Le Dockerfile et le `.dockerignore` sont vérifiés par simple lecture, sans lancer Docker.
 
 ```
 .venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-Ce qui est testé : la calculatrice (résultats et refus), `repondre()` (question vide ou trop longue, erreur de l'agent, réponse vide), l'absence de clé, le contenu du prompt système, le serveur (`/invoke`, routes fermées, corps incorrect), l'interface (erreurs de connexion, délai, code HTTP, JSON invalide), le lanceur (arrêt de l'un, arrêt demandé), le Dockerfile et le `.dockerignore`, et l'hygiène du code (aucun secret, aucune évaluation de code, fins de ligne LF).
+Ce qui est testé : la calculatrice (résultats et refus), `repondre()` (question vide ou trop longue, erreur de l'agent, réponse vide), l'absence de clé, le contenu du prompt système, le serveur (`/invoke`, routes fermées, corps incorrect), l'interface (erreurs de connexion, délai, code HTTP, JSON invalide), le lanceur (arrêt de l'un, arrêt demandé), le Dockerfile et le `.dockerignore`, et l'hygiène du code (aucun secret, aucune évaluation de code, fins de ligne LF). S'y ajoutent la connexion (variables, comparaisons, vraie route de connexion de Gradio appelée en mémoire sans réseau), les rôles et la carte d'administration, la limite quotidienne (horloge simulée, plusieurs fils d'exécution en parallèle, rechargement depuis le journal) et les journaux (dossier temporaire, durée de conservation, plafond, dossier non accessible, absence de secrets). Enfin, le vrai démarrage de l'interface (`demo.launch`, y compris la vérification de l'adresse locale que fait Gradio) est testé avec et sans connexion. Si ce test échoue dans votre fenêtre, son message donne les noms des variables de proxy présentes, jamais leurs valeurs.
 
 ## Exemples de questions
 
@@ -207,6 +284,6 @@ Ce qui est testé : la calculatrice (résultats et refus), `repondre()` (questio
 - **Mise en forme** : malgré la consigne de répondre en texte brut, le modèle écrit parfois du Markdown (`**gras**`) ou une citation au format `【url】`. Ils s'affichent tels quels dans la zone de réponse : aucun nettoyage n'est fait pour ces cas.
 - **Très grands nombres** : la calculatrice refuse les exposants de plus de 100 (en valeur absolue) et les résultats de plus de 10^100.
 - **Pas de mémoire** : chaque question est traitée seule, sans souvenir des précédentes.
-- **Pas d'authentification** : l'API et l'interface sont prévues pour un accès local uniquement.
+- **Authentification facultative et limitée à l'interface** : sans les variables de mot de passe, l'API et l'interface sont prévues pour un accès local uniquement ; avec elles, seule l'interface est protégée (voir « Accès protégé et administration »).
 - **Limite de 10 étapes** par question : une question qui demande beaucoup de recherches et de calculs peut s'arrêter avec un message d'erreur.
 - **Délais** : délai d'attente de 60 secondes pour chaque appel au modèle Groq, et de 120 secondes pour l'appel de l'interface à l'API.

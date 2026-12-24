@@ -18,6 +18,7 @@
 .claude
 CLAUDE.md
 design_ref
+data
 tests
 __pycache__
 **/__pycache__

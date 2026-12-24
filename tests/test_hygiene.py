@@ -16,7 +16,8 @@ from pathlib import Path
 
 RACINE = Path(__file__).resolve().parent.parent
 # design_ref : maquette externe en lecture seule (non livree, ignoree par git et docker).
-DOSSIERS_EXCLUS = {".venv", ".claude", "__pycache__", ".gradio", ".git", "design_ref"}
+# data : journaux locaux (questions des utilisateurs), ignores par git et docker.
+DOSSIERS_EXCLUS = {".venv", ".claude", "__pycache__", ".gradio", ".git", "design_ref", "data"}
 # Fichiers binaires (polices, images) : jamais lus comme du texte.
 EXTENSIONS_BINAIRES = {".woff2", ".png"}
 # CLAUDE.md appartient a l'utilisateur (fins de ligne CRLF) : on n'y touche pas.
